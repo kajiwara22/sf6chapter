@@ -2,6 +2,15 @@
 
 SF6（ストリートファイター6）のYouTube配信動画から対戦シーンを自動検出し、YouTubeチャプターを生成するシステム。
 
+## なぜ作ったか
+
+自分の対戦は YouTube のアーカイブの中にしか残らず、「あのキャラにどう勝ったか／負けたか」を
+見返すには動画を目視で探すしかありませんでした。キャラ別・対戦カード別に勝敗をすぐ探せて、
+LP の推移とあわせて振り返れるようにする——それがこのシステムの目的です。
+
+課題・成功の定義・やらないことは [docs/intent.md](docs/intent.md)、
+機能と課題の対応は [docs/features.md](docs/features.md) にまとめています。
+
 ## 概要
 
 YouTube配信動画から「ROUND 1」画面をテンプレートマッチングで検出し、Gemini APIでキャラクター名を認識、YouTubeの説明文にチャプターとして自動追加します。検出したデータはCloudflare R2に保存され、Webアプリケーションから検索可能です。
@@ -226,9 +235,17 @@ pnpm deploy
 
 ## ドキュメント
 
+| ドキュメント | 内容 |
+|---|---|
+| [docs/intent.md](docs/intent.md) | なぜ作るか・誰のため・成功の定義・やらないこと |
+| [docs/features.md](docs/features.md) | 機能と課題の対応（どの機能が何を解くか） |
+| [docs/adr/](docs/adr/) | アーキテクチャ決定の履歴 |
+| [CLAUDE.md](CLAUDE.md) | 開発手順・実装の詳細 |
+
 ### ADR (Architecture Decision Records)
 
 重要なアーキテクチャ決定は `/docs/adr/` に記録しています。
+新規 ADR は [TEMPLATE.md](docs/adr/TEMPLATE.md) を使用してください。
 
 | ADR | タイトル |
 |-----|---------|
@@ -265,6 +282,50 @@ pnpm deploy
 | [031](docs/adr/031-battlelog-parquet-pipeline-integration.md) | Battlelog Parquet 変換・アップロードの main.py パイプライン統合 |
 | [032](docs/adr/032-battlelog-report-generator.md) | Battlelog レポート生成ツール（AI分析連携用テキスト出力） |
 | [033](docs/adr/033-rerecognition-with-image-preprocessing.md) | Battlelog未マッチ時の画像前処理による再認識 |
+| [034](docs/adr/034-match-history-page-with-youtube-links.md) | 対戦結果一覧ページの実装（SFBUFFライク + YouTubeリンク統合） |
+| [035](docs/adr/035-hourly-win-rate-analysis-in-report-generator.md) | レポートジェネレーターへの時間帯別勝率分析の追加 |
+| [036](docs/adr/036-replace-pubsub-with-firestore-queue.md) | Pub/Sub キューを Firestore キューに置き換える |
+| [037](docs/adr/037-battlelog-round-results-value-semantics.md) | Battlelog round_results の値の意味と match_result 判定ロジックの修正 |
+| [038](docs/adr/038-dependabot-and-github-actions-for-dependency-updates.md) | Dependabot + GitHub Actions による依存関係自動更新の導入 |
+| [039](docs/adr/039-github-actions-sha-pinning.md) | GitHub Actions サードパーティ Action の SHA ピンニング |
+| [040](docs/adr/040-web-package-testing-strategy.md) | packages/web のテスト戦略 |
+| [041](docs/adr/041-rematch-all-chapters-after-rerecognition.md) | 再認識後のBattlelogマッチング全体再実行 |
+| [042](docs/adr/042-gemini-model-migration-2.5-to-3.1-flash-lite.md) | Geminiキャラクター認識モデルの 2.5-flash-lite → 3.1-flash-lite (Vertex AI Flex PayGo, バッチ送信) への移行 |
+| [043](docs/adr/043-dependabot-pip-to-uv-ecosystem-migration.md) | Dependabot エコシステムを `pip` から `uv` へ移行 |
+| [044](docs/adr/044-yt-dlp-fragment-error-handling.md) | yt-dlp フラグメントエラー発生時のダウンロード中断 |
+| [045](docs/adr/045-dependabot-takumi-guard-pypi-registry.md) | DependabotのPyPIレジストリをTakumi Guard経由に変更 |
+| [046](docs/adr/046-lp-history-chart.md) | LP推移グラフのWeb表示機能 |
+| [047](docs/adr/047-match-history-round-results-display.md) | 対戦履歴へのラウンド単位結果表示（sfbuff 準拠） |
+| [048](docs/adr/048-round-drive-sa-gauge-timeline-capture.md) | ラウンド単位のドライブゲージ・SAゲージ時系列取得 |
+| [049](docs/adr/049-round-counter-count-capture.md) | ラウンド単位のカウンター・パニッシュカウンター回数取得 |
+| [050](docs/adr/050-health-gauge-timeline-and-integrated-view.md) | ラウンド単位の体力ゲージ時系列取得と3ゲージ統合表示 |
+| [051](docs/adr/051-match-detail-page-and-round-stats-redesign.md) | ゲージ詳細ページの独立化とラウンド集計項目の改善視点での再設計 |
+| [052](docs/adr/052-final-round-banner-detection.md) | FINAL ROUND バナーの検出によるラウンド数不一致の解消 |
+| [053](docs/adr/053-sa-stock-revert-suppression.md) | SA ストックの一時的な下振れ（誤検出）除去による SA 使用回数の修正 |
+| [054](docs/adr/054-health-recoverable-damage-observation.md) | 回復可能ダメージ（白ゲージ）の観測と回復ゲート |
+| [055](docs/adr/055-opfs-client-cache-for-parquet-and-duckdb.md) | OPFS によるクライアントキャッシュ（Parquet バイトと DuckDB データベース） |
+| [056](docs/adr/056-burnout-detection-recover-bar.md) | バーンアウト判定の白/グレー回復バー検出による高精度化 |
+| [057](docs/adr/057-round-end-hud-gap-detection.md) | ラウンド終端のHUD途切れ検出によるdurationSecの正確化 |
+| [058](docs/adr/058-combo-damage-yellow-gauge-peak.md) | 薄い黄色ゲージ（コンボダメージ表示）のピーク検出による maxComboDamage の追加 |
+| [059](docs/adr/059-ko-banner-detection.md) | K.O.バナー検出による勝利演出中のhealth誤読の除去 |
+| [060](docs/adr/060-gauge-side-visibility-toggle.md) | ゲージ詳細ページのサイド表示切り替え（片側のみ表示） |
+| [061](docs/adr/061-low-health-yellow-gauge-as-current-health.md) | 低体力（25%以下）の黄色い体力ゲージを現在体力として計測 |
+| [062](docs/adr/062-poison-purple-health-gauge.md) | A.K.I. の毒状態で紫になる体力ゲージを現在体力として計測 |
+| [063](docs/adr/063-ko-banner-white-mask-detection.md) | K.O.文字の白/銀マスク照合による背景非依存のK.O.検出 |
+| [064](docs/adr/064-single-scan-video-id-entrypoint.md) | 動画ID指定による本線フローの単発実行（1回走査） |
+| [065](docs/adr/065-burnout-low-drive-warning-vs-recover-bar.md) | バーンアウト判定の修正（低ドライブ警告の金色バーと白/銀回復バーの区別） |
+| [066](docs/adr/066-burnout-empty-banner-detection.md) | バーンアウト開始の「EMPTY」文字検出による確証 |
+| [067](docs/adr/067-ko-misdetection-guard-and-round-count-matching.md) | K.O. 誤検出の抑制とラウンド数整合による Battlelog マッピング補正 |
+| [068](docs/adr/068-perfect-round-health-and-duration-correction.md) | パーフェクト勝利ラウンドの残体力・ラウンド長補正 |
+| [069](docs/adr/069-oversplit-chapter-merge-by-round-banner-count.md) | 試合中のラウンド開始画面の誤検出による過分割チャプターの統合 |
+| [070](docs/adr/070-round-score-analysis-in-report-generator.md) | レポートジェネレーターへのラウンドスコア分析の追加 |
+| [071](docs/adr/071-web-round-score-tab.md) | Web へのラウンドスコア分析タブの追加 |
+| [072](docs/adr/072-buckler-stats-r2-integration-and-mcp-local.md) | バックラー公開統計の R2 統合と公開 MCP のローカル限定化 |
+| [073](docs/adr/073-recover-missing-match-from-result-screen.md) | Round 1 バナー検出漏れ試合を RESULT 画面と ROUND バナーから復元する |
+| [074](docs/adr/074-result-to-next-banner-interval-extension.md) | RESULT 画面から次試合 ROUND 1 バナーまでの許容間隔を拡張する |
+| [075](docs/adr/075-counter-display-on-match-detail-page.md) | カウンター回数の表示をゲージ詳細ページへ集約する |
+| [076](docs/adr/076-round-duration-shared-between-sides.md) | ラウンド長（durationSec）の両サイド共通化 |
+| [077](docs/adr/077-perfect-ko-banner-template.md) | PERFECT 演出の拡大 K.O. 文字を検出する専用テンプレートの追加 |
 
 ## 認証方式
 
