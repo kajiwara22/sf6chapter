@@ -1638,6 +1638,14 @@ class GaugeAnalyzer:
                 effective_end = min(window.end_time, window.start_time + max(visible_ends))
             else:
                 effective_end = window.end_time
+            # detectionCoverage の分母はラウンド本体（effective_end まで）に揃える。
+            # 動画最終ラウンドは window.end_time が動画終端になるため、ラウンド後の
+            # 試合終了画面まで分母に含めると coverage が不当に低く出る。
+            coverage_samples = [sample for sample in self._round_samples(window) if sample.timestamp <= effective_end]
+            for side, payload in (("player1", player1), ("player2", player2)):
+                if coverage_samples:
+                    covered = sum(1 for sample in coverage_samples if sample.states[side].drive is not None)
+                    payload["coverage"] = round(covered / len(coverage_samples), 3)
             rounds.append(
                 {
                     "round": window.index,
@@ -1774,8 +1782,12 @@ class GaugeAnalyzer:
         """
         base = window.start_time
         samples = self._round_samples(window)
-        valid_samples = sum(1 for sample in samples if sample.states[side].drive is not None)
-        coverage = round(valid_samples / len(samples), 3) if samples else 0.0
+        # detectionCoverage の分母はラウンド本体（end_time まで）に限定する。
+        # 動画最終ラウンドは boundary_time が動画終端になるため、ラウンド後の試合終了画面
+        # （メニュー・雑談）まで分母に含めると coverage が不当に低く出る。
+        coverage_samples = [sample for sample in samples if sample.timestamp <= window.end_time] or samples
+        valid_samples = sum(1 for sample in coverage_samples if sample.states[side].drive is not None)
+        coverage = round(valid_samples / len(coverage_samples), 3) if coverage_samples else 0.0
         health_attr = "health_poison" if poison else "health"
 
         drive_events: list[list[float]] = []

@@ -1342,6 +1342,72 @@ class TestImprovementRoundStats:
         assert rows[1]["saLeftAtEnd"] is None
 
 
+class TestDetectionCoverage:
+    """detectionCoverage の分母はラウンド本体に限定する
+
+    動画最終ラウンドは boundary_time が動画終端になるため、ラウンド後の試合終了画面を
+    分母に含めると coverage が不当に低く出る（本編 22 秒のラウンドが 0.03 になった事例）。
+    """
+
+    def _payload(self, round_end: float, boundary: float) -> dict:
+        analyzer = GaugeAnalyzer(make_params(), APP_ROOT)
+        # ラウンド本体 (0-9 秒): HUD あり
+        for index in range(10):
+            analyzer.samples.append(
+                GaugeSample(
+                    timestamp=float(index),
+                    states={
+                        "player1": SideGaugeState(hud_visible=True, drive=6.0),
+                        "player2": SideGaugeState(),
+                    },
+                )
+            )
+        # ラウンド後 (10-99 秒): HUD なし（試合終了後のメニュー画面）
+        for index in range(10, 100):
+            analyzer.samples.append(
+                GaugeSample(timestamp=float(index), states={"player1": SideGaugeState(), "player2": SideGaugeState()})
+            )
+        window = RoundWindow(
+            index=1, start_time=0.0, end_time=round_end, boundary_time=boundary, end_reason="match_end"
+        )
+        return analyzer._side_round_payload(window, "player1", None)
+
+    def test_samples_after_round_end_are_excluded(self):
+        payload = self._payload(round_end=9.5, boundary=100.0)
+        assert payload["coverage"] == 1.0
+
+    def test_hudless_samples_inside_round_lower_coverage(self):
+        payload = self._payload(round_end=50.0, boundary=100.0)
+        assert payload["coverage"] == 0.196
+
+    def test_final_round_coverage_uses_effective_end(self):
+        """動画最終ラウンドで boundary が動画終端まで伸びても coverage はラウンド本体基準"""
+        analyzer = GaugeAnalyzer(make_params(), APP_ROOT)
+        analyzer.round_banner_times = []
+        for index in range(100):
+            visible = index < 10
+            analyzer.samples.append(
+                GaugeSample(
+                    timestamp=float(index),
+                    states={
+                        "player1": SideGaugeState(
+                            hud_visible=visible, drive=6.0 if visible else None, sa_stock=3 if visible else None
+                        ),
+                        "player2": SideGaugeState(
+                            hud_visible=visible, drive=6.0 if visible else None, sa_stock=3 if visible else None
+                        ),
+                    },
+                )
+            )
+
+        rounds = analyzer._build_match_rounds("vid_1", 0.0, 100.0, {"player1": "JP", "player2": "JP"})
+
+        assert rounds[0]["boundaryEndTime"] == 100.0
+        assert rounds[0]["roundEndTime"] == 9.0
+        assert rounds[0]["player1"]["coverage"] == 1.0
+        assert rounds[0]["player2"]["coverage"] == 1.0
+
+
 class TestHealthRecoverableGating:
     """回復可能ダメージ（白ゲージ）による回復ゲート（ADR-054）"""
 
