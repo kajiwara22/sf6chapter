@@ -137,6 +137,7 @@ sf6-chapter/
 - [x] カウンター回数の表示をゲージ詳細ページへ集約（ADR-075） - 実装完了・対戦履歴のラウンド列は勝敗バッジのみ、詳細ページに「自分/相手の合計＋ラウンド別内訳」セクションを追加。typecheck / test (205件) / build 通過
 - [x] ラウンド長（durationSec）の両サイド共通化（ADR-076） - 実装完了・`lHLbZGQ8z1E` で検証（側別の duration 不一致 21→0 ラウンド、最大差 36.1→0 秒、round_count mismatch 0）・R2 反映済み。回帰確認は `yLvxBJXxFRo`（不一致 7→0）。既存動画は再計測でバックフィルが必要
 - [x] PERFECT 演出の拡大 K.O. 文字を検出する専用テンプレートの追加（ADR-077） - 実装完了・`lHLbZGQ8z1E` で koTimes 43→46（3 件のパーフェクトラウンドを検出）、3 秒間隔サンプリングで誤検出 0・R2 反映済み
+- [x] キャラクター認識のバッチ分割と Battlelog 整合補正（ADR-078） - 実装完了・`WT__CPaqpxQ` で検証（13 枚一括の誤認識 5/13 → 4 枚分割で 0/13、round_count mismatch 1→0）・テスト 216 件通過
 
 ## 次のタスク
 
@@ -228,6 +229,15 @@ sf6-chapter/
 
 - 既存リポジトリ: https://github.com/kajiwara22/sf6chapter
 - 構成図: `docs/architecture.drawio`
+
+## 機能追加の前提
+
+- 新機能は `docs/features.md` の課題ID（F1〜）を参照する。どの課題にも紐づかないなら、
+  先に `docs/intent.md` を更新するか、作らない。
+- 新しい ADR は `docs/adr/TEMPLATE.md` を使い、「解く課題」欄を必ず埋める（既存 ADR は変更しない）。
+  ADR を追加したら、`README.md` の ADR 一覧にも1行追加する。
+- 実装後は `docs/features.md` の該当行に「限界」を追記する（未検証・誤検出の残件を隠さない）。
+- なぜこの機能が必要かの説明は `docs/intent.md` を参照し、README には機能の説明だけを書く。
 
 ## 開発時の注意
 
@@ -415,6 +425,7 @@ docker compose up -d
 - [075: カウンター回数の表示をゲージ詳細ページへ集約する](docs/adr/075-counter-display-on-match-detail-page.md)
 - [076: ラウンド長（durationSec）の両サイド共通化](docs/adr/076-round-duration-shared-between-sides.md)
 - [077: PERFECT 演出の拡大 K.O. 文字を検出する専用テンプレートの追加](docs/adr/077-perfect-ko-banner-template.md)
+- [078: キャラクター認識のバッチ分割と Battlelog 整合補正](docs/adr/078-character-recognition-batch-split-and-reconcile.md)
 
 新しいアーキテクチャ決定を記録する際は、以下の 3 つのファイルを更新してください：
 1. `docs/adr/XXX-title.md` - ADR ファイル作成

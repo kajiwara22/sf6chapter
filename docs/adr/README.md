@@ -83,6 +83,7 @@
 | [075](./075-counter-display-on-match-detail-page.md) | カウンター回数の表示をゲージ詳細ページへ集約する | 採用 | 2026-11-04 |
 | [076](./076-round-duration-shared-between-sides.md) | ラウンド長（durationSec）の両サイド共通化 | 採用 | 2026-11-08 |
 | [077](./077-perfect-ko-banner-template.md) | PERFECT 演出の拡大 K.O. 文字を検出する専用テンプレートの追加 | 採用 | 2026-11-08 |
+| [078](./078-character-recognition-batch-split-and-reconcile.md) | キャラクター認識のバッチ分割と Battlelog 整合補正 | 採用 | 2026-11-27 |
 
 ## ADRのフォーマット
 
