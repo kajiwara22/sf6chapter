@@ -48,6 +48,7 @@ class CharacterRecognizer:
         project_id: str | None = None,
         location: str = "global",
         use_flex: bool = True,
+        batch_size: int | None = None,
     ):
         """
         Args:
@@ -67,6 +68,13 @@ class CharacterRecognizer:
         project_id = project_id or os.environ.get("GOOGLE_CLOUD_PROJECT")
         if not project_id:
             raise ValueError("GOOGLE_CLOUD_PROJECT must be set")
+
+        # 1リクエストに入れるフレーム数。多くするとモデルがフレーム間の対応を取り違え、
+        # index に別フレームの結果が返る事例を確認したため小さめに分割する。
+        # 環境変数 CHARACTER_BATCH_SIZE で調整可能。
+        self.batch_size = batch_size or int(os.environ.get("CHARACTER_BATCH_SIZE", "4"))
+        if self.batch_size < 1:
+            raise ValueError(f"batch_size must be positive, got {self.batch_size}")
 
         creds = get_oauth_credentials(
             client_secrets_file=client_secrets_file,
@@ -354,9 +362,11 @@ class CharacterRecognizer:
         frames: list[np.ndarray],
     ) -> list[tuple[dict[str, str], dict[str, str]]]:
         """
-        複数フレームを1リクエストで一括認識（ADR-042）
+        複数フレームを一括認識（ADR-042）
 
-        バッチ送信が失敗 or 一部 index が欠損した場合は、該当フレームのみ個別送信にフォールバックする。
+        1リクエストあたりのフレーム数を batch_size に制限して分割送信する。
+        フレーム数が多すぎるとモデルがフレーム間の対応を取り違え（index に別フレームの
+        結果が返る）、以降のすべてのチャプターのキャラが1つずつずれるため。
 
         Args:
             frames: OpenCV形式のフレームリスト
@@ -366,6 +376,38 @@ class CharacterRecognizer:
         """
         if not frames:
             return []
+
+        if len(frames) <= self.batch_size:
+            return self._recognize_batch_chunk(frames)
+
+        results: list[tuple[dict[str, str], dict[str, str]]] = []
+        for start in range(0, len(frames), self.batch_size):
+            chunk = frames[start : start + self.batch_size]
+            logger.info(
+                "Batch recognition split: %d-%d / %d (batch_size=%d)",
+                start + 1,
+                start + len(chunk),
+                len(frames),
+                self.batch_size,
+            )
+            results.extend(self._recognize_batch_chunk(chunk))
+        return results
+
+    def _recognize_batch_chunk(
+        self,
+        frames: list[np.ndarray],
+    ) -> list[tuple[dict[str, str], dict[str, str]]]:
+        """
+        1リクエスト分（batch_size 以下）のフレームを一括認識する
+
+        バッチ送信が失敗 or 一部 index が欠損した場合は、該当フレームのみ個別送信にフォールバックする。
+
+        Args:
+            frames: OpenCV形式のフレームリスト
+
+        Returns:
+            各フレームの (正規化済み結果, 生の認識結果) リスト（入力順）
+        """
 
         num = len(frames)
 

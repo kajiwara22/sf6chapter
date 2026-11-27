@@ -406,6 +406,83 @@ class SF6ChapterProcessor:
 
         return detections, matches, chapters
 
+    def _reconcile_character_mismatch(
+        self,
+        chapters_with_result: list[dict[str, Any]],
+        matches: list[dict[str, Any]],
+    ) -> None:
+        """Battlelog とキャラ認識が食い違う章を、フレーム単独再認識で補正する
+
+        Gemini に複数フレームをまとめて送ると、フレーム間の対応を取り違えて
+        1 枚ずつ別の試合の結果が返ることがある。その場合、以降の章のキャラが
+        1 つずつずれて Battlelog とのマッチングも連鎖的に崩れる。
+        Battlelog とマッチした章は正解が分かるので、食い違ったフレームだけを
+        単独で再認識し、Battlelog のキャラと一致した場合のみ採用する。
+        """
+        import cv2
+
+        by_id = {match.get("id"): match for match in matches}
+        fixed = 0
+        for chapter in chapters_with_result:
+            if not chapter.get("matched"):
+                continue
+            expected = {
+                self.character_normalizer.normalize(chapter.get("player1_character") or ""),
+                self.character_normalizer.normalize(chapter.get("player2_character") or ""),
+            }
+            expected.discard("")
+            if len(expected) != 2:
+                continue
+
+            match = by_id.get(chapter.get("matchId"))
+            if not match:
+                continue
+
+            current = {
+                self.character_normalizer.normalize((match.get("player1") or {}).get("character") or ""),
+                self.character_normalizer.normalize((match.get("player2") or {}).get("character") or ""),
+            }
+            if current == expected:
+                continue
+
+            logger.warning(
+                "[キャラ整合] %ss: 認識=%s / Battlelog=%s が不一致。フレームを再認識します",
+                chapter.get("startTime"),
+                " VS ".join(sorted(current)),
+                " VS ".join(sorted(expected)),
+            )
+
+            frame_path = match.get("savedFramePath")
+            frame = cv2.imread(frame_path) if frame_path else None
+            if frame is None:
+                logger.warning("  フレーム画像を読み込めないため再認識をスキップ: %s", frame_path)
+                continue
+
+            try:
+                normalized, _raw = self.recognizer.recognize_from_frame(frame)
+            except Exception:
+                logger.exception("  再認識に失敗しました: %ss", chapter.get("startTime"))
+                continue
+
+            p1_char = self.character_normalizer.normalize(normalized.get("1p") or "")
+            p2_char = self.character_normalizer.normalize(normalized.get("2p") or "")
+            if {p1_char, p2_char} != expected:
+                logger.warning(
+                    "  再認識でも Battlelog と一致しません（%s VS %s）。認識値を保持します",
+                    p1_char,
+                    p2_char,
+                )
+                continue
+
+            logger.info("  ✓ 再認識で一致: %ss: %s VS %s", chapter.get("startTime"), p1_char, p2_char)
+            match["player1"]["character"] = p1_char
+            match["player2"]["character"] = p2_char
+            chapter["title"] = f"{p1_char} VS {p2_char}"
+            fixed += 1
+
+        if fixed:
+            logger.info("[キャラ整合] %d 件のチャプターを再認識で修正しました", fixed)
+
     def _apply_match_results(self, matches: list[dict[str, Any]], chapters_with_result: list[dict[str, Any]]) -> None:
         """
         マッチデータに結果情報を反映（Battlelog + RESULT検出）
@@ -689,6 +766,9 @@ class SF6ChapterProcessor:
 
             # 4. Battlelog マッピング
             chapters_with_result = self._run_battlelog_matching(video_id, chapters, message_data.get("publishedAt", ""))
+
+            # 4.05 キャラ整合チェック（バッチ認識のフレーム取り違え対策）
+            self._reconcile_character_mismatch(chapters_with_result, matches)
 
             # 4.1 YouTube チャプター更新
             # Battlelog のキャラクター名を反映した後に行う（ADR-067）。
