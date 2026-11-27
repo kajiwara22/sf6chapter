@@ -69,6 +69,14 @@ class VideoDownloader:
         # 「Your platform doesn't support hardware accelerated AV1 decoding」が発生する。
         # 環境変数 YTDLP_FORMAT で上書き可能。
         self.default_format = os.environ.get("YTDLP_FORMAT", "bv*[vcodec^=avc1]+ba/b")
+        # n challenge (EJS) を解く JS ランタイム。yt-dlp は Deno を推奨している。
+        # Deno を優先し、使えない環境では Node にフォールバックする。
+        # 環境変数 YTDLP_JS_RUNTIMES で上書き可能（カンマ区切り、空文字で yt-dlp 既定動作）。
+        self.js_runtimes = os.environ.get("YTDLP_JS_RUNTIMES", "deno,node")
+        # EJS の更新版を GitHub から取得して、YouTube プレイヤーの変更に追従する。
+        # yt-dlp の既定はリモートコンポーネント無効のため明示的に許可する。
+        # 環境変数 YTDLP_REMOTE_COMPONENTS で上書き可能（空文字で無効）。
+        self.remote_components = os.environ.get("YTDLP_REMOTE_COMPONENTS", "ejs:github")
 
     def download(
         self,
@@ -98,9 +106,15 @@ class VideoDownloader:
         info: dict[str, Any] = {}
 
         while True:
-            ret, info, fragment_errors, download_errors = self._download_once(
-                video_id, format_option, player_client=attempt_client
-            )
+            try:
+                ret, info, fragment_errors, download_errors = self._download_once(
+                    video_id, format_option, player_client=attempt_client
+                )
+            except Exception as exc:  # noqa: BLE001 - yt-dlp の例外を一律に再試行判定へ回す
+                ret = 1
+                info = {}
+                fragment_errors = []
+                download_errors = [str(exc)]
 
             # フラグメント欠損はタイムスタンプずれに直結するため中断（ADR-044）
             if fragment_errors:
@@ -113,6 +127,17 @@ class VideoDownloader:
                 break
 
             last_error = _strip_ansi(download_errors[-1]) if download_errors else f"yt-dlp exit code={ret}"
+
+            # 配信終了直後(post_live)は web_embedded 等が "This live event has ended." を返すため、
+            # クライアント指定なし（android_vr 等の既定）で1回だけ再試行する。
+            if "live event has ended" in last_error.lower() and attempt_client:
+                logger.warning(
+                    "ライブ終了直後のため player_client 指定なしで再試行します (video_id=%s): %s",
+                    video_id,
+                    last_error,
+                )
+                attempt_client = ""
+                continue
 
             # YouTube側のボット判定で403が返る場合、web_embeddedクライアントで1回だけ再試行する
             if "403" in last_error and attempt_client != "web_embedded":
@@ -178,6 +203,14 @@ class VideoDownloader:
         if client:
             ydl_opts["extractor_args"] = {"youtube": {"player_client": [client]}}
 
+        runtimes = [r.strip() for r in self.js_runtimes.split(",") if r.strip()]
+        if runtimes:
+            ydl_opts["js_runtimes"] = {runtime: {} for runtime in runtimes}
+
+        components = [c.strip() for c in self.remote_components.split(",") if c.strip()]
+        if components:
+            ydl_opts["remote_components"] = components
+
         def _on_progress(d: dict[str, Any]) -> None:
             if d.get("status") == "error":
                 msg = str(d.get("error", "unknown fragment error"))
@@ -189,7 +222,8 @@ class VideoDownloader:
             # 動画情報取得
             info_raw = ydl.extract_info(url, download=False)
             if not info_raw:
-                raise ValueError(f"Failed to get video info: {video_id}")
+                detail = _strip_ansi(download_errors[-1]) if download_errors else "no info returned"
+                raise ValueError(f"Failed to get video info: {video_id}: {detail}")
 
             # JSON直列化可能な形式に変換（yt-dlp推奨）
             info = ydl.sanitize_info(info_raw)
