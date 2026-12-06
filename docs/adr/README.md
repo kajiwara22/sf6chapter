@@ -85,6 +85,7 @@
 | [077](./077-perfect-ko-banner-template.md) | PERFECT 演出の拡大 K.O. 文字を検出する専用テンプレートの追加 | 採用 | 2026-11-08 |
 | [078](./078-character-recognition-batch-split-and-reconcile.md) | キャラクター認識のバッチ分割と Battlelog 整合補正 | 採用 | 2026-11-27 |
 | [079](./079-burnout-sec-clip-to-round-duration.md) | バーンアウト累計秒をラウンド長でクリップする | 採用 | 2026-12-06 |
+| [080](./080-remove-gcp-functions.md) | GCP Functions（check-new-video）の廃止 | 採用 | 2026-12-06 |
 
 ## ADRのフォーマット
 

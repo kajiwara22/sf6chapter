@@ -6,17 +6,12 @@ SF6（ストリートファイター6）のYouTube配信動画から対戦シー
 
 ## アーキテクチャ
 
-**Google Cloud + Cloudflare ハイブリッド構成**を採用。
+**ローカルPC中心 + Cloudflare ハイブリッド構成**を採用。
 
 ```
-[Google Cloud]
-Cloud Scheduler (2時間毎)
-    → Cloud Functions (新動画検知、OAuth2認証、Firestore重複防止)
-    → Cloud Pub/Sub (メッセージキュー、7日間保持)
-
 [ローカルPC]
-Python常駐スクリプト
-    → Pub/SubからPull
+Pythonスクリプト
+    → 動画IDを直接指定、または Firestore キューから取得
     → yt-dlpで動画ダウンロード
     → OpenCVでフレーム抽出・テンプレートマッチング
     → Gemini APIでキャラクター認識
@@ -37,7 +32,7 @@ R2 (ストレージ、非公開)
 
 詳細は `docs/adr/` を参照。
 
-- **Google Cloud**: YouTube/Gemini APIとの親和性、Pub/Subの信頼性
+- **Google Cloud**: YouTube Data API / Vertex AI (Gemini) / Firestore との親和性
 - **Cloudflare Pages**: R2の無料エグレス、Accessの簡便な認証、Git連携CI/CD、自動プレビュー環境
 - **Hono**: 軽量なWebフレームワーク、Pages/Workers両対応、TypeScript完全サポート
 - **Parquet + DuckDB-WASM**: 高速検索、柔軟なSQLクエリ、R2非公開との両立
@@ -49,7 +44,6 @@ R2 (ストレージ、非公開)
 sf6-chapter/
 ├── packages/
 │   ├── local/                # ローカルPC用Python (uv)
-│   ├── gcp-functions/        # Google Cloud Functions
 │   └── web/                  # Cloudflare Pages + Functions
 ├── schema/                   # 共通JSONスキーマ
 ├── docs/
@@ -65,10 +59,10 @@ sf6-chapter/
 - [x] スキーマ定義 (`schema/`)
 - [x] ローカル処理実装 (`packages/local/`)
 - [x] ローカル処理のDocker化（ADR-013）
-- [x] GCP Functions実装 (`packages/gcp-functions/`)
+- [x] GCP Functions実装 (`packages/gcp-functions/`) - ADR-080 で廃止
 - [x] Firestore統合による重複防止
-- [x] OAuth2認証実装（ローカル＋Cloud Functions）
-- [x] Cloud Scheduler 2時間間隔最適化
+- [x] OAuth2認証実装（ローカル＋Cloud Functions） - Cloud Functions 側は ADR-080 で廃止
+- [x] Cloud Scheduler 2時間間隔最適化 - ADR-080 で廃止
 - [x] Webフロントエンド基本実装 (`packages/web/`)
 - [x] Pages Functions APIエンドポイント実装（Presigned URL方式）
 - [x] R2へのテストデータアップロード
@@ -139,6 +133,7 @@ sf6-chapter/
 - [x] PERFECT 演出の拡大 K.O. 文字を検出する専用テンプレートの追加（ADR-077） - 実装完了・`lHLbZGQ8z1E` で koTimes 43→46（3 件のパーフェクトラウンドを検出）、3 秒間隔サンプリングで誤検出 0・R2 反映済み
 - [x] キャラクター認識のバッチ分割と Battlelog 整合補正（ADR-078） - 実装完了・`WT__CPaqpxQ` で検証（13 枚一括の誤認識 5/13 → 4 枚分割で 0/13、round_count mismatch 1→0）・テスト 216 件通過
 - [x] バーンアウト累計秒をラウンド長でクリップする（ADR-079） - 実装完了・`e6JD_J7lYjA` で検証（JP 合計 100.1→79.2 秒、各区間 2.9〜4.3 秒の過大を解消）・R2 反映済み
+- [x] GCP Functions の廃止（`packages/gcp-functions/` 削除）（ADR-080） - 実装完了・GCP 側リソース（Scheduler / Function / Pub/Sub topic / Secret 3件 / SA 2件）も削除済み
 
 ## 次のタスク
 
@@ -156,16 +151,14 @@ sf6-chapter/
    - ADR-052 のラウンド検出修正で手元 3 本（`DSgD_bQhxp0` / `JzKWGcwFt2w` / `Ndwu08Q--_M`）を再処理済み。`Ndwu08Q--_M_962` は検出 1 ラウンド / Battlelog 2 ラウンドの不一致が残る
    - ADR-060 のサイド表示切り替え（両方 / 自分 / 相手）も Web 実データでの動作確認が未実施
 4. **本番環境の動作確認**: デプロイ済みアプリケーションの総合テスト
-5. **継続的な運用**: Cloud Schedulerによる定期実行とローカルPC処理の安定稼働
+5. **継続的な運用**: ローカルPC処理の安定稼働
 6. **検出精度の継続的改善**: 他の動画での検証とパラメータの微調整
 
 ## 重要な設計判断
 
 ### 処理フロー
 
-- **Cloud Scheduler**: 2時間毎に実行（API quota効率化）
-- **Firestore**: 処理済み動画の追跡、重複防止
-- **Pub/Sub**: 7日間保持、ローカルPC停止中も検知漏れなし
+- **Firestore**: 処理済み動画の追跡、重複防止（キューとしても利用）
 
 ### データ構造
 
@@ -213,7 +206,7 @@ sf6-chapter/
 - **すべてのAPI呼び出しでOAuth2認証を使用** (詳細: `docs/adr/004-oauth2-authentication-for-all-gcp-apis.md`)
 - `oauth.py` の `get_oauth_credentials()` で統一的に認証情報を取得
 - 環境変数 `GOOGLE_APPLICATION_CREDENTIALS` は使用しない
-- 対象API: YouTube Data API, Cloud Pub/Sub, Vertex AI (Gemini)
+- 対象API: YouTube Data API, Cloud Firestore, Vertex AI (Gemini)
 - トークンは `token.pickle` に保存（pickle形式、パスは引数で変更可能）
 - クライアントシークレットは `client_secrets.json` から読み込み（パスは引数で変更可能）
 
@@ -428,6 +421,7 @@ docker compose up -d
 - [077: PERFECT 演出の拡大 K.O. 文字を検出する専用テンプレートの追加](docs/adr/077-perfect-ko-banner-template.md)
 - [078: キャラクター認識のバッチ分割と Battlelog 整合補正](docs/adr/078-character-recognition-batch-split-and-reconcile.md)
 - [079: バーンアウト累計秒をラウンド長でクリップする](docs/adr/079-burnout-sec-clip-to-round-duration.md)
+- [080: GCP Functions（check-new-video）の廃止](docs/adr/080-remove-gcp-functions.md)
 
 新しいアーキテクチャ決定を記録する際は、以下の 3 つのファイルを更新してください：
 1. `docs/adr/XXX-title.md` - ADR ファイル作成
