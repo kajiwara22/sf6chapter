@@ -2142,10 +2142,26 @@ def _max_value(events: list[list[float]]) -> tuple[float | None, float | None]:
     return round(float(peak_value), 1), round(float(peak_time), 2)
 
 
-def _burnout_stats(periods: list[list[float]]) -> tuple[int, float]:
-    """バーンアウト期間の回数と累計秒を求める（ADR-051）"""
-    total = sum(max(0.0, float(end) - float(start)) for start, end in periods)
-    return len(periods), round(total, 1)
+def _burnout_stats(periods: list[list[float]], duration: float | None = None) -> tuple[int, float]:
+    """バーンアウト期間の回数と累計秒を求める（ADR-051 / ADR-079）
+
+    `duration` を渡すと、各区間をラウンド長 [0, duration] でクリップする。
+    `driveBurnout` の終端は「ゲージが再び観測される時刻」まで伸びるため、
+    K.O. 後もバーンアウトが続くとラウンド終了後の分が混入して過大計上になる。
+    ラウンド単位の指標なので、ラウンド内の区間だけを数える。
+    """
+    total = 0.0
+    count = 0
+    for start, end in periods:
+        start_f = float(start)
+        end_f = float(end)
+        if duration is not None:
+            start_f = min(max(start_f, 0.0), duration)
+            end_f = min(max(end_f, 0.0), duration)
+        if end_f > start_f:
+            total += end_f - start_f
+            count += 1
+    return count, round(total, 1)
 
 
 def _last_value(events: list[list[float]]) -> float | None:
@@ -2231,7 +2247,7 @@ def build_round_stats_rows(
                 )
                 # 未計測（HUD 非表示などで時系列が空）は null、計測済み 0 件は 0 と区別する
                 if drive_events:
-                    burnout_count, burnout_sec = _burnout_stats(payload.get("driveBurnout") or [])
+                    burnout_count, burnout_sec = _burnout_stats(payload.get("driveBurnout") or [], round_duration)
                 else:
                     burnout_count, burnout_sec = None, None
                 sa_left = _last_value(sa_events)

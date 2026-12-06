@@ -1327,6 +1327,32 @@ class TestImprovementRoundStats:
         )
         assert rows_draw[0]["healthEnd"] == 30.0
 
+    def test_burnout_sec_is_clipped_to_round_duration(self):
+        """バーンアウト区間の終端がラウンド終了を超える分は集計しない（ADR-079）
+
+        `driveBurnout` の終端は「ゲージが再び観測される時刻」まで伸びるため、
+        K.O. 後もバーンアウトが続くとラウンド集計が過大になっていた。
+        ラウンド長（visibleFrom 1.0 / visibleTo 49.0 → 48 秒）でクリップする。
+        """
+        gauge = self._gauge_result()
+        p1 = gauge["matches"]["vid_100"]["rounds"][0]["player1"]
+        p1["driveBurnout"] = [[5.0, 12.5], [45.0, 60.0]]
+        matches = [
+            {"id": "vid_100", "videoId": "vid", "player1": {"character": "GOUKI"}, "player2": {"character": "RYU"}}
+        ]
+
+        rows = build_round_stats_rows(gauge, matches)
+        p1_row = rows[0]
+        assert p1_row["burnoutCount"] == 2
+        # 5.0-12.5 = 7.5 秒 + 45.0-48.0 = 3.0 秒
+        assert p1_row["burnoutSec"] == 10.5
+
+        # ラウンド外（開始がラウンド長以降）の区間は数えない
+        p1["driveBurnout"] = [[50.0, 60.0]]
+        rows_out = build_round_stats_rows(gauge, matches)
+        assert rows_out[0]["burnoutCount"] == 0
+        assert rows_out[0]["burnoutSec"] == 0.0
+
     def test_burnout_is_null_without_drive_series(self):
         gauge_result = self._gauge_result()
         for side in ("player1", "player2"):
