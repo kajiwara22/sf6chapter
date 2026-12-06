@@ -58,6 +58,7 @@ GCP 側のリソースも削除する。
 - `packages/gcp-functions/` ディレクトリ全体
 - `.github/workflows/ci-check-new-video.yml`
 - `.github/dependabot.yml` の `packages/gcp-functions/check-new-video` エントリ
+- `packages/local/src/pubsub/` と `google-cloud-pubsub` 依存（ADR-036 以降の残骸）
 - `README.md` / `CLAUDE.md` / `docs/architecture.drawio` の GCP ブロック記述
 
 ### 削除したもの（GCP リソース）
@@ -110,8 +111,8 @@ GCP 側のリソースも削除する。
 - **PS5 自動アップロード動画のタイトル書き換え（ADR-027）は移設していない。**
   `check-new-video` 内にしか実装が無かったため、この機能は現時点で失われている。
   引き続き必要なら、ローカル PC または OBS タイトルアップデータ側への実装が別途必要
-- `packages/local` に Pub/Sub の残骸（`src/pubsub/` と `google-cloud-pubsub` 依存）が残る。
-  ADR-036 時点で意図的に残置されたもので、本 ADR では削除していない
+- `packages/local` の `--mode once` / `--mode daemon` は Firestore の `queued`
+  レコードをポーリングする実装で、Pub/Sub のコードパスは既に通っていない
 - Secret Manager のシークレットは 30 日間のソフト削除期間内なら復元できるが、
   復元手順は未検証
 - 既存の `processed_videos` に `status="queued"` が残っている場合、そのレコードは
@@ -131,3 +132,4 @@ GCP 側のリソースも削除する。
 
 - 2026-09-14: 初版（ADR-046 として作成）
 - 2026-12-06: ADR-080 へ採番し直し、GCP リソース削除の実測結果と限界を追記
+- 2026-12-06: `packages/local` の Pub/Sub 残骸（`src/pubsub/` と依存）を削除し、記述を更新

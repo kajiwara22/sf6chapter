@@ -119,7 +119,6 @@ vi .env  # またはお好みのエディタで編集
 ```bash
 # Google Cloud プロジェクト
 GOOGLE_CLOUD_PROJECT=your-project-id
-PUBSUB_SUBSCRIPTION=projects/your-project-id/subscriptions/new-video-trigger
 
 # Cloudflare R2 設定
 R2_ACCESS_KEY_ID=your-token-id
@@ -318,19 +317,6 @@ Error: port is already allocated
 このアプリケーションは外部ポートを使用しないため、通常この問題は発生しません。
 
 ### ログにエラーが表示される
-
-#### Pub/Sub接続エラー
-
-**症状**:
-```
-google.api_core.exceptions.PermissionDenied: 403 Permission denied
-```
-
-**解決方法**:
-
-1. OAuth2トークンが有効か確認
-2. Google Cloud ProjectでPub/Sub APIが有効化されているか確認
-3. サービスアカウントに適切な権限があるか確認
 
 #### yt-dlpダウンロードエラー
 

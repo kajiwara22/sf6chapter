@@ -4,7 +4,7 @@
 
 ## 機能
 
-1. **Pub/Sub受信**: Google Cloud Pub/Subから新着動画情報を受信
+1. **動画処理**: 動画IDを直接指定、または Firestore キューの `queued` レコードを取得
 2. **重複処理防止**: Firestoreで処理済み動画を追跡し、再処理を防止
 3. **動画ダウンロード**: yt-dlpを使用してYouTube動画をダウンロード
 4. **対戦シーン検出**: OpenCVのテンプレートマッチングで「ROUND 1」画面を検出
@@ -160,7 +160,6 @@ python -c "import hashlib; print(hashlib.sha256('your-token-value'.encode()).hex
 ```bash
 # Google Cloud
 GOOGLE_CLOUD_PROJECT=your-project-id
-PUBSUB_SUBSCRIPTION=projects/your-project-id/subscriptions/new-video-trigger
 
 # Cloudflare R2（バケット専用APIトークン）
 R2_ACCESS_KEY_ID=your-token-id                              # Token ID（そのまま）
@@ -522,8 +521,6 @@ ENABLE_R2=true uv run python main.py --mode test --test-step r2 --video-id XXX -
 
 ```
 src/
-├── pubsub/          # Pub/Sub受信
-│   └── subscriber.py
 ├── firestore/       # 処理済み動画の追跡
 │   └── client.py
 ├── video/           # 動画ダウンロード
@@ -541,7 +538,7 @@ src/
 ## データフロー
 
 ```
-Pub/Sub受信
+動画ID指定 / Firestoreキュー取得
     ↓
 Firestoreで処理済みチェック
     ↓ (未処理の場合)
@@ -577,7 +574,7 @@ Firestoreステータス更新（completed / failed）
 - すべての処理結果は `./intermediate/{video_id}/` に自動保存され、テストモードで再利用可能
 - `ENABLE_R2=false`（デフォルト）の場合、R2処理はスキップされ、ローカルの `./output/` ディレクトリにJSONファイルが保存されます
 - `--from-intermediate` フラグを使用すると、中間ファイルから処理を再開できます
-- Firestoreでの処理済みチェックにより、Pub/Subメッセージが再配信されても重複処理を防止します
+- Firestoreでの処理済みチェックにより、キューから二重に取得されても再処理を防止します
 
 ## トラブルシューティング
 

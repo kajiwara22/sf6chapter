@@ -82,7 +82,6 @@ sf6-chapter/
 ├── packages/
 │   ├── local/                    # ローカルPC用Python処理
 │   │   ├── src/
-│   │   │   ├── pubsub/           # Pub/Sub受信
 │   │   │   ├── firestore/        # 重複防止
 │   │   │   ├── video/            # 動画ダウンロード
 │   │   │   ├── detection/        # 対戦シーン検出
