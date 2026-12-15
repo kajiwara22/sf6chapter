@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "duckdb>=2.0.1",
-    "boto3>=1.44.19",
+    "boto3>=1.44.23",
     "pytz>=2026.6",
 ]
 
@@ -20,7 +20,7 @@ packages = ["src"]
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
-    "ruff>=0.17.6",
+    "ruff>=0.17.7",
 ]
 
 [tool.pytest.ini_options]
